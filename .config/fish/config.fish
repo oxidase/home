@@ -8,10 +8,6 @@ switch (uname)
   case '*'
 end
 
-set -l hostfile (hostname -s)
-if test -f ~/.config/fish/$hostfile
-   source ~/.config/fish/$hostfile
-end
 source ~/.config/fish/conf.d/done.fish
 source ~/.config/fish/functions/fish_prompt.fish
 source ~/.config/fish/completions/bazel.fish
@@ -85,4 +81,18 @@ function set_python_executable --on-event fish_postexec
   end
 end
 
+
 alias zlib "python3 -c 'import sys,zlib; sys.stdout.buffer.write(zlib.decompress(sys.stdin.buffer.read()))'"
+
+function load_env
+    if test -f $argv[1]
+        for line in (grep '^[A-Za-z_][A-Za-z0-9_.-]*=' $argv[1])
+            set -gx (string split "=" $line)[1] (string split "=" $line)[2]
+        end
+    end
+end
+
+set -l hostfile (hostname -s)
+if test -f ~/.config/fish/$hostfile
+   source ~/.config/fish/$hostfile
+end

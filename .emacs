@@ -186,6 +186,10 @@
 
 
 
+(use-package kv-mode)
+(use-package cosmos-mode)
+(use-package dotenv-mode
+  :ensure t)
 (use-package bazel
   :ensure t
   :mode ("BUILD\\(\\.[^/]*\\)?\\'" . bazel-build-mode))
@@ -218,30 +222,25 @@
     :head-mode 'host
     :tail-mode 'host)
 
-  (define-hostmode poly-jinja2-yaml-hostmode
-    :mode 'yaml-mode)
-  (define-polymode poly-jinja2-yaml-mode
-    :hostmode 'poly-jinja2-yaml-hostmode
-    :innermodes '(poly-jinja2-innermode))
+  (defun define-poly-jinja2 (name)
+    (let* ((hostmode (intern (format "poly-jinja2-%s-hostmode" name)))
+           (polymode (intern (format "poly-jinja2-%s-mode" name)))
+           (mode     (intern (format "%s-mode" name))))
+      (eval
+       `(progn
+          (define-hostmode ,hostmode :mode ',mode)
+          (define-polymode ,polymode :hostmode ',hostmode :innermodes '(poly-jinja2-innermode))))))
 
-  (define-hostmode poly-jinja2-c++-hostmode
-    :mode 'c++-mode)
-  (define-polymode poly-jinja2-c++-mode
-    :hostmode 'poly-jinja2-c++-hostmode
-    :innermodes '(poly-jinja2-innermode))
-
-  (define-hostmode poly-jinja2-python-hostmode
-    :mode 'python-mode)
-  (define-polymode poly-jinja2-python-mode
-    :hostmode 'poly-jinja2-python-hostmode
-    :innermodes '(poly-jinja2-innermode))
+  (dolist (spec '(yaml c++ python bazel-build))
+    (define-poly-jinja2 spec))
 
   :config
   (setq auto-mode-alist
         (append
          '(("\\.\\(ya?ml\\|ksy\\)\\.j\\(2\\|inja\\)$" . poly-jinja2-yaml-mode)
            ("\\.\\(cc\\|hh\\|[ch]\\(pp\\)?\\)\\.j\\(2\\|inja\\)$" . poly-jinja2-c++-mode)
-           ("\\.\\(py\\)\\.j\\(2\\|inja\\)$" . poly-jinja2-c++-mode))
+           ("\\(BUILD\\|BUILD.bazel\\)\\.j\\(2\\|inja\\)$" . poly-jinja2-bazel-build-mode)
+           ("\\.\\(py\\)\\.j\\(2\\|inja\\)$" . poly-jinja2-python-mode))
          auto-mode-alist)))
 
 (use-package markdown-mode
