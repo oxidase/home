@@ -237,10 +237,10 @@
   :config
   (setq auto-mode-alist
         (append
-         '(("\\.\\(ya?ml\\|ksy\\)\\.j\\(2\\|inja\\)$" . poly-jinja2-yaml-mode)
-           ("\\.\\(cc\\|hh\\|[ch]\\(pp\\)?\\)\\.j\\(2\\|inja\\)$" . poly-jinja2-c++-mode)
-           ("\\(BUILD\\|BUILD.bazel\\)\\.j\\(2\\|inja\\)$" . poly-jinja2-bazel-build-mode)
-           ("\\.\\(py\\)\\.j\\(2\\|inja\\)$" . poly-jinja2-python-mode))
+         '(("\\.\\(ya?ml\\|ksy\\)\\.j\\(2\\|inja2?\\)$" . poly-jinja2-yaml-mode)
+           ("\\.\\(cc\\|hh\\|[ch]\\(pp\\)?\\)\\.j\\(2\\|inja2?\\)$" . poly-jinja2-c++-mode)
+           ("\\(BUILD\\|BUILD.bazel\\)\\.j\\(2\\|inja2?\\)$" . poly-jinja2-bazel-build-mode)
+           ("\\.\\(py\\)\\.j\\(2\\|inja2?\\)$" . poly-jinja2-python-mode))
          auto-mode-alist)))
 
 (use-package markdown-mode
@@ -857,7 +857,7 @@ If ARG is given, then insert the result to current-buffer"
          ("\\.MODULE.bazel$" .  bazel-module-mode)
          ("\\.ksy$" . yaml-mode)
          ("\\.ldx$" . ld-script-mode)
-         ("\\.[mc]js$" . js-mode)
+         ("\\.jinja$" . jinja2-mode)
          ("\\.inl$" . c++-mode))
        auto-mode-alist))
 
