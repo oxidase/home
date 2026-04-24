@@ -187,6 +187,8 @@
 
 
 (use-package kv-mode)
+(use-package nix-mode :ensure t)
+(use-package vue3-mode :ensure t)
 (use-package cosmos-mode)
 (use-package dotenv-mode
   :ensure t)
@@ -275,9 +277,10 @@
   (setf (cdr (assoc "docker" tramp-methods))
         '(;; base docker method
           (tramp-login-program "docker")
-          (tramp-login-args (("exec" "-it") ("%h") ("/bin/bash")))
-          (tramp-remote-shell "/bin/bash")
+          (tramp-login-args (("exec" "-it") ("%h") ("/bin/sh")))
+          (tramp-remote-shell "/bin/sh")
           (tramp-remote-shell-args ("-i" "-c"))))
+
 
   (defun disable-lockfiles-for-tramp-in-docker ()
     "Disable lockfiles for TRAMP Docker buffers only."
