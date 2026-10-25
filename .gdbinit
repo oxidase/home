@@ -31,15 +31,15 @@
 # end
 
 
-# define hook-quit
-#   set confirm off
-# end
+define hook-quit
+  set confirm off
+end
 
-# # set follow-fork-mode child
-# set pagination off
-# set history filename ~/.gdb_history
-# set history remove-duplicates unlimited
-# set history save
+# set follow-fork-mode child
+set pagination off
+set history filename ~/.gdb_history
+set history remove-duplicates unlimited
+set history save
 
 # define sanbreaks
 #   rbreak ^__ubsan_handle_.*

@@ -64,7 +64,8 @@
   :bind (("<s-f3>" . (lambda () (interactive) (ag/search (word-at-point) (ag/project-root default-directory)))))
   :config
   (custom-set-variables
-   '(ag-ignore-list '("TAGS" "*.bin" "bundle.js" "*.ipynb" "*node_modules*"))
+   '(ag-ignore-list '("TAGS" "*.bin" "bundle.js" "*.ipynb" "*node_modules*" ".omp"))
+   '(ag-arguments '("--hidden" "--smart-case" "--stats"))
    '(ag-highlight-search t))
 
   ;; use ag-project-root in local variables of polyrepos
@@ -189,6 +190,7 @@
 (use-package kv-mode)
 (use-package nix-mode :ensure t)
 (use-package vue3-mode :ensure t)
+(use-package dts-mode :ensure t)
 (use-package cosmos-mode)
 (use-package dotenv-mode
   :ensure t)
@@ -512,6 +514,15 @@ If ARG is given, then insert the result to current-buffer"
    '(eglot-ignored-server-capabilities '(:inlayHintProvider))
    '(eglot-stay-out-of '("flymake")))
 
+
+  ;(with-eval-after-load 'eglot
+    (cl-defmethod eglot-register-capability
+      (_server (_method (eql workspace/didChangeWatchedFiles)) _id &key _watchers)
+      "Ignore file watcher requests to avoid exhausting file descriptors."
+      (print _watchers)
+      nil)
+    ;)
+
   ;; Remove eglot--post-self-insert-hook for current buffer after eglot starts
   (add-hook 'eglot-managed-mode-hook
             (lambda ()
@@ -737,6 +748,7 @@ If ARG is given, then insert the result to current-buffer"
       (when (bound-and-true-p +gud-running-session-mode)
         (+gud-running-session-mode -1)))))
 
+
 (define-minor-mode +gud-running-session-mode
   "A mode for adding keybindings to running sessions"
   :init-value nil
@@ -765,13 +777,48 @@ If ARG is given, then insert the result to current-buffer"
   (read-only-mode (if +gud-running-session-mode 1 -1)))
 
 
+;; Main GUD window type
+(defvar-local gud-location-mode 'source
+  "Buffer type used for the current GUD session.
+   Valid values are `source' and `disassembly'.")
+
+(with-eval-after-load 'gud
+  (define-key gud-mode-map (kbd "C-c C-s")
+    (lambda () (interactive) (setq gud-location-mode 'source)))
+  (define-key gud-mode-map (kbd "C-c C-d")
+    (lambda () (interactive) (setq gud-location-mode 'disassembly))))
+
+;; LLDB source map
+(defcustom gud-lldb-source-map '()
+  "Alist mapping LLDB source-path prefixes to local directories.
+loca
+Each entry has the form:
+
+  (REMOTE-REGEXP . LOCAL-DIRECTORY)
+
+REMOTE-REGEXP is matched against the source path reported by LLDB.
+Entries are checked in order.  The first mapped path that exists is returned."
+  :type '(repeat
+          (cons
+           (string :tag "Remote path regexp")
+           (string :tag "Local directory")))
+  :group 'gud)
+
 (defun gud-source-map (path)
-  "Check if gud-lldb-directories contain some prefixes."
-  (seq-find
-   #'file-exists-p
-   (mapcar (lambda (rule) (replace-regexp-in-string (car rule) (cdr rule) path)) gud-lldb-source-map)))
+ "Check if gud-lldb-directories contain some prefixes."
+ (seq-find
+  #'file-exists-p
+  (mapcar (lambda (rule) (replace-regexp-in-string (car rule) (cdr rule) path)) gud-lldb-source-map)))
 
 (advice-add 'gud-file-name :after-until #'gud-source-map)
+
+
+(defun gud-gdb-insert-registers (comint-window width)
+  (with-current-buffer (gdb-get-buffer-create 'gdb-registers-buffer)
+    (let ((registers-window (split-window comint-window (- width) 'right)))
+      (set-window-buffer registers-window (current-buffer))
+      (set-window-point registers-window (point-min))
+      (set-window-start registers-window (point-min)))))
 
 
 (defun gud-layout-filter (orig proc string)
@@ -793,32 +840,38 @@ If ARG is given, then insert the result to current-buffer"
    +-----------------------------------+"
   ;;
   (let* ((comint-height 16)
+         (registers-width 40)
          (comint-window (get-buffer-window gud-comint-buffer))
          (was-in-comint-window (eq comint-window (selected-window)))
          (result (funcall orig proc string))
          (last-frame gud-last-last-frame)
-         (file (nth 0 last-frame))
-         (line (nth 1 last-frame))
-         (column (nth 2 last-frame)) buf)
-    (when (and file (stringp string) (not (string-empty-p string)))
-      (setq buf (gud-find-file file))
-      (if (not buf) (message "gud-find-file: failed for %s" file)
-        (with-current-buffer buf (+gud-running-session-mode 1))
-        (cond
-         (was-in-comint-window ;; and stay in the comint window
-          (delete-other-windows)
-          (set-window-buffer (split-window comint-window comint-height 'above) buf))
-         (t ;; was not in the comint window than switch to the current GUD file and stay in buffers window
-          (switch-to-buffer buf)
-          (delete-other-windows)
-          (set-window-buffer (split-window (selected-window) (- comint-height) 'below) gud-comint-buffer)
-          (goto-line line)
-          (move-to-column (1- column))
-          (when gud-highlight-current-line-overlay ;; add highlight line if overlay was created at GUD init
-            (move-overlay gud-highlight-current-line-overlay
-                          (line-beginning-position)
-                          (line-beginning-position 2)
-                          buf))))))
+         (dotted-p (and (consp last-frame) (not (listp (cdr last-frame)))))
+         (file (if dotted-p (car last-frame) (nth 0 last-frame)))
+         (line (if dotted-p (cdr last-frame) (nth 1 last-frame)))
+         (column (unless dotted-p (nth 2 last-frame)))
+         (buf (cond
+               ((eq gud-location-mode 'disassembly) (gdb-get-buffer-create 'gdb-disassembly-buffer))
+               ((and (eq gud-location-mode 'source) (and file (stringp string) (not (string-empty-p string)))) (gud-find-file file)))))
+    ;; (unless buf (message "gud-find-file: failed for %s %s" gud-location-mode file))
+    (when buf
+      (with-current-buffer buf (+gud-running-session-mode 1))
+      (cond
+       (was-in-comint-window ;; and stay in the comint window
+        (delete-other-windows)
+        (gud-gdb-insert-registers comint-window registers-width)
+        (set-window-buffer (split-window comint-window comint-height 'above) buf))
+       (t ;; was not in the comint window than switch to the current GUD file and stay in buffers window
+        (switch-to-buffer buf)
+        (delete-other-windows)
+        (gud-gdb-insert-registers comint-window registers-width)
+        (set-window-buffer (split-window (selected-window) (- comint-height) 'below) gud-comint-buffer)
+        (goto-line line)
+        (when column (move-to-column (1- column)))
+        (when gud-highlight-current-line-overlay ;; add highlight line if overlay was created at GUD init
+          (move-overlay gud-highlight-current-line-overlay
+                        (line-beginning-position)
+                        (line-beginning-position 2)
+                        buf)))))
     result))
 
 (advice-add 'gud-filter :around #'gud-layout-filter)
@@ -838,6 +891,10 @@ If ARG is given, then insert the result to current-buffer"
 
 (advice-add 'compile :around (make-work-directory-advice 'compile-work-directory))
 (advice-add 'lldb :around (make-work-directory-advice 'debug-work-directory))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Agentic engineering 🎉
+(use-package agent-shell :ensure)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Global minor modes
@@ -863,6 +920,19 @@ If ARG is given, then insert the result to current-buffer"
          ("\\.jinja$" . jinja2-mode)
          ("\\.inl$" . c++-mode))
        auto-mode-alist))
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Open Sqlite files
+(require 'sqlite-mode)
+
+(defun my/sqlite-open-file ()
+  "Open the current buffer's file with `sqlite-mode-open-file'."
+  (let ((file buffer-file-name))
+    (kill-buffer (current-buffer))
+    (sqlite-mode-open-file file)))
+
+(add-to-list 'auto-mode-alist '("\\.\\(sqlite3?\\|db3?\\)\\'" . my/sqlite-open-file))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Global hooks
