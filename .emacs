@@ -1,6 +1,6 @@
 ;; -*- lexical-binding: t -*-
 ;; Bootstrap elpaca mode
-(let ((boostrap-hash "e8ec845e44308589680b0ec6ee9a098d87ba5cc87eef06d24def5e1a9e4ffabe")
+(let ((boostrap-hash "1339c110883d8e7534fc4447e64e1c826d38f3695c39d505119e50de75963988")
       (bootstrap-file (expand-file-name "elpaca/installer.el" user-emacs-directory)))
   (unless (file-exists-p bootstrap-file)
     (let ((bootstrap-dir (file-name-directory bootstrap-file))
@@ -209,7 +209,6 @@
 (use-package fish-mode :ensure t)
 (use-package rust-mode :ensure t)
 (use-package yaml-mode :ensure t)
-(use-package cmake-mode :ensure t)
 (use-package jinja2-mode :ensure t
   :config (modify-syntax-entry ?_ "w" jinja2-mode-syntax-table))
 (use-package polymode
@@ -514,14 +513,20 @@ If ARG is given, then insert the result to current-buffer"
    '(eglot-ignored-server-capabilities '(:inlayHintProvider))
    '(eglot-stay-out-of '("flymake")))
 
+  ;; Use pyright as the default Python server
+  (add-to-list 'eglot-server-programs
+               '((python-mode python-ts-mode) . ("pyright-langserver" "--stdio")))
 
-  ;(with-eval-after-load 'eglot
-    (cl-defmethod eglot-register-capability
-      (_server (_method (eql workspace/didChangeWatchedFiles)) _id &key _watchers)
-      "Ignore file watcher requests to avoid exhausting file descriptors."
-      (print _watchers)
-      nil)
-    ;)
+  ;; Pyright settings
+  (setq-default eglot-workspace-configuration
+                '(:python.analysis (:typeCheckingMode "basic"
+                                    :autoSearchPaths t
+                                    :useLibraryCodeForTypes t)))
+
+  (cl-defmethod eglot-register-capability
+    (_server (_method (eql workspace/didChangeWatchedFiles)) _id &key _watchers)
+    "Ignore file watcher requests to avoid exhausting file descriptors."
+    nil)
 
   ;; Remove eglot--post-self-insert-hook for current buffer after eglot starts
   (add-hook 'eglot-managed-mode-hook
@@ -903,8 +908,8 @@ Entries are checked in order.  The first mapped path that exists is returned."
 (ido-mode 'buffer)
 (line-number-mode)
 (save-place-mode)
-(savehist-mode)
 (show-paren-mode)
+(savehist-mode -1)
 (tool-bar-mode -1)
 (toggle-tool-bar-mode-from-frame -1)
 
@@ -1036,6 +1041,7 @@ Entries are checked in order.  The first mapped path that exists is returned."
 (add-to-list 'ispell-skip-region-alist '("[\\@]req\\([[:space:]]+[[:word:]+]\\)?[[:space:]]*{" . "}"))
 (add-to-list 'ispell-skip-region-alist '("sha256:[[:xdigit:]]*" . "[^[:xdigit:]]"))
 
+(setq calc-language 'c)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; System and user specific customized variables

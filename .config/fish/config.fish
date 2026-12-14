@@ -96,9 +96,3 @@ set -l hostfile (hostname -s)
 if test -f ~/.config/fish/$hostfile
    source ~/.config/fish/$hostfile
 end
-
-# echo "fish_add_path --prepend $(string join ' ' $(string match -- '/nix/store/*' (string split : (nix develop . --command bash -c 'echo "$PATH"' | tail -n1))))" > ~/.config/fish/nix.fish
-# fish_add_path -g $(nix build .#omp --no-link --print-out-paths)/bin
-if test -f ~/.config/fish/nix.fish
-   source ~/.config/fish/nix.fish
-end
